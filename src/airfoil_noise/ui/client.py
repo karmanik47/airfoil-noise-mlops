@@ -7,10 +7,7 @@ class ApiClientError(RuntimeError):
 
 def api_is_available(api_url: str) -> bool:
     try:
-        response = requests.get(
-            f"{api_url}/health",
-            timeout=2,
-        )
+        response = requests.get(f"{api_url}/health", timeout=2)
         response.raise_for_status()
     except requests.RequestException:
         return False
@@ -18,16 +15,9 @@ def api_is_available(api_url: str) -> bool:
     return True
 
 
-def request_prediction(
-    api_url: str,
-    payload: dict[str, float],
-) -> dict[str, object]:
+def request_prediction(api_url: str,payload: dict[str, float],) -> dict[str, object]:
     try:
-        response = requests.post(
-            f"{api_url}/predict",
-            json=payload,
-            timeout=10,
-        )
+        response = requests.post(f"{api_url}/predict", json=payload, timeout=10)
         response.raise_for_status()
         result = response.json()
     except (requests.RequestException, ValueError) as error:

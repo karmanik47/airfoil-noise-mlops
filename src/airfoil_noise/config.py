@@ -10,7 +10,6 @@ class ProjectConfig(BaseModel):
     name: str = Field(min_length=1)
     random_state: int = Field(ge=0)
 
-
 class TrainConfig(BaseModel):
     raw_data_path: Path
     processed_data_dir: Path
@@ -57,27 +56,23 @@ def load_config(config_path: str | Path | None = None) -> AppConfig:
     if not isinstance(raw_config, dict):
         raise TypeError("Конфигурация должна содержать YAML-объект")
 
-    inference = raw_config.setdefault("inference", {})
-    inference_overrides = {
-        "AIRFOIL_MODEL_PATH": "model_path",
-        "AIRFOIL_HOST": "host",
-        "AIRFOIL_PORT": "port",
+    overrides = {
+        "inference": {
+            "AIRFOIL_MODEL_PATH": "model_path",
+            "AIRFOIL_HOST": "host",
+            "AIRFOIL_PORT": "port",
+        },
+        "tracking": {
+            "MLFLOW_TRACKING_URI": "uri",
+            "MLFLOW_EXPERIMENT_NAME": "experiment_name",
+        },
     }
 
-    for environment_name, config_name in inference_overrides.items():
-        value = os.getenv(environment_name)
-        if value is not None:
-            inference[config_name] = value
-
-    tracking = raw_config.setdefault("tracking", {})
-    tracking_overrides = {
-        "MLFLOW_TRACKING_URI": "uri",
-        "MLFLOW_EXPERIMENT_NAME": "experiment_name",
-    }
-
-    for environment_name, config_name in tracking_overrides.items():
-        value = os.getenv(environment_name)
-        if value is not None:
-            tracking[config_name] = value
+    for section_name, fields in overrides.items():
+        section = raw_config.setdefault(section_name, {})
+        for env_name, field in fields.items():
+            value = os.getenv(env_name)
+            if value is not None:
+                section[field] = value
 
     return AppConfig.model_validate(raw_config)

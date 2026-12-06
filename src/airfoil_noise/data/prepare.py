@@ -71,11 +71,9 @@ def create_split_labels(
         random_state=random_state,
     )
 
-    relative_test_size = test_size / holdout_size
-
     validation_indices, test_indices = train_test_split(
         holdout_indices,
-        test_size=relative_test_size,
+        test_size=test_size / holdout_size,
         random_state=random_state,
     )
 
@@ -166,32 +164,19 @@ def save_version(
 
 def prepare_datasets() -> tuple[Path, Path]:
     config = load_config()
-
-    raw_dataset = load_raw_dataset(config.train.raw_data_path)
+    train = config.train
+    raw_dataset = load_raw_dataset(train.raw_data_path)
     split_labels = create_split_labels(
         raw_dataset,
-        validation_size=config.train.validation_size,
-        test_size=config.train.test_size,
+        validation_size=train.validation_size,
+        test_size=train.test_size,
         random_state=config.project.random_state,
     )
 
-    preprocessing_v1 = create_preprocessing_v1(
-        raw_dataset,
-        split_labels,
-    )
-    preprocessing_v2 = create_preprocessing_v2(preprocessing_v1)
-
-    v1_path = save_version(
-        preprocessing_v1,
-        config.train.processed_data_dir,
-        "v1",
-    )
-    v2_path = save_version(
-        preprocessing_v2,
-        config.train.processed_data_dir,
-        "v2",
-    )
-
+    v1 = create_preprocessing_v1(raw_dataset, split_labels)
+    v2 = create_preprocessing_v2(v1)
+    v1_path = save_version(v1, train.processed_data_dir, "v1")
+    v2_path = save_version(v2, train.processed_data_dir, "v2")
     return v1_path, v2_path
 
 

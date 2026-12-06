@@ -15,8 +15,8 @@ BASE_URL = os.getenv(
 def send_request(
     path: str,
     method: str = "GET",
-    payload: dict[str, float] | None = None,
-) -> tuple[int, bytes]:
+    payload: dict[str, float] | None = None,) -> tuple[int, bytes]:
+
     body = None
     headers: dict[str, str] = {}
 
@@ -43,12 +43,7 @@ def send_json_request(
     method: str = "GET",
     payload: dict[str, float] | None = None,
 ) -> tuple[int, dict[str, object]]:
-    status, body = send_request(
-        path=path,
-        method=method,
-        payload=payload,
-    )
-
+    status, body = send_request(path, method, payload)
     result = json.loads(body.decode("utf-8"))
 
     if not isinstance(result, dict):
@@ -116,21 +111,15 @@ def main() -> None:
         "suction_side_displacement_thickness": 0.003,
     }
 
-    status, prediction = send_json_request(
-        path="/predict",
-        method="POST",
-        payload=valid_payload,
-    )
+    status, prediction = send_json_request("/predict", "POST", valid_payload)
+    predicted_value = prediction.get("predicted_scaled_sound_pressure")
 
     require(
         status == 200,
         "Корректный /predict не вернул HTTP 200",
     )
     require(
-        isinstance(
-            prediction.get("predicted_scaled_sound_pressure"),
-            int | float,
-        ),
+        isinstance(predicted_value, int | float),
         "/predict не вернул числовой прогноз",
     )
     require(
@@ -140,16 +129,8 @@ def main() -> None:
 
     print("[OK] корректный /predict")
 
-    invalid_payload = {
-        **valid_payload,
-        "frequency": -1000.0,
-    }
-
-    status, error_response = send_json_request(
-        path="/predict",
-        method="POST",
-        payload=invalid_payload,
-    )
+    invalid_payload = {**valid_payload, "frequency": -1000.0}
+    status, error_response = send_json_request("/predict", "POST", invalid_payload)
 
     require(
         status == 422,
@@ -164,10 +145,7 @@ def main() -> None:
 
     docs_status, _ = send_request("/docs")
 
-    require(
-        docs_status == 200,
-        "/docs не вернул HTTP 200",
-    )
+    require(docs_status == 200, "/docs не вернул HTTP 200")
 
     print("[OK] /docs")
     print("Smoke-тест успешно пройден")

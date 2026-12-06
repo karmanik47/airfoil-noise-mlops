@@ -19,7 +19,7 @@ def calculate_sha256(file_path: Path) -> str:
     digest = hashlib.sha256(usedforsecurity=False)
 
     with file_path.open("rb") as file:
-        for chunk in iter(lambda: file.read(1024 * 1024), b""):
+        while chunk := file.read(1024 * 1024):
             digest.update(chunk)
 
     return digest.hexdigest()
@@ -37,9 +37,7 @@ def verify_checksum(file_path: Path, expected_checksum: str) -> None:
         raise ValueError(message)
 
 
-def download_dataset(
-    output_dir: Path = DEFAULT_OUTPUT_DIR,
-) -> Path:
+def download_dataset(output_dir: Path = DEFAULT_OUTPUT_DIR,) -> Path:
     output_dir.mkdir(parents=True, exist_ok=True)
 
     archive_path = output_dir / ARCHIVE_NAME

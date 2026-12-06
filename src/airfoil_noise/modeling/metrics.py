@@ -9,8 +9,7 @@ from sklearn.metrics import (
 
 def calculate_regression_metrics(
     y_true: Sequence[float],
-    y_predicted: Sequence[float],
-) -> dict[str, float]:
+    y_predicted: Sequence[float],) -> dict[str, float]:
     return {
         "mae": float(mean_absolute_error(y_true, y_predicted)),
         "rmse": float(root_mean_squared_error(y_true, y_predicted)),

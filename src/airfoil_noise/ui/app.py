@@ -2,10 +2,7 @@ import os
 
 import streamlit as st
 
-from airfoil_noise.ui.client import (
-    ApiClientError,
-    request_prediction,
-)
+from airfoil_noise.ui.client import ApiClientError, request_prediction
 
 API_URL = os.getenv(
     "AIRFOIL_API_URL",
@@ -202,21 +199,13 @@ if submitted:
         "angle_of_attack": angle_of_attack,
         "chord_length": chord_length,
         "free_stream_velocity": free_stream_velocity,
-        "suction_side_displacement_thickness": (displacement_thickness),
+        "suction_side_displacement_thickness": displacement_thickness,
     }
 
     try:
-        result = request_prediction(
-            api_url=API_URL,
-            payload=payload,
-        )
+        result = request_prediction(API_URL, payload)
         prediction = float(result["predicted_scaled_sound_pressure"])
-    except (
-        ApiClientError,
-        KeyError,
-        TypeError,
-        ValueError,
-    ):
+    except (ApiClientError, KeyError, TypeError, ValueError):
         st.error("Не удалось получить прогноз. Проверьте, запущен ли API.")
     else:
         st.markdown(

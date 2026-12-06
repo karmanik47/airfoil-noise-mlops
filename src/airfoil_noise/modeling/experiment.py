@@ -31,8 +31,8 @@ def get_git_commit_sha() -> str:
 
 def load_dataset_version(
     processed_data_dir: Path,
-    version: str,
-) -> tuple[pd.DataFrame, dict[str, object], Path]:
+    version: str,) -> tuple[pd.DataFrame, dict[str, object], Path]:
+
     version_directory = processed_data_dir / version
     dataset_path = version_directory / "dataset.csv"
     manifest_path = version_directory / "manifest.json"
@@ -78,8 +78,8 @@ def select_dataset_split(
     dataset: pd.DataFrame,
     split_name: str,
     feature_columns: list[str],
-    target_column: str,
-) -> tuple[pd.DataFrame, pd.Series]:
+    target_column: str,) -> tuple[pd.DataFrame, pd.Series]:
+
     selected_rows = dataset.loc[dataset["split"] == split_name]
 
     if selected_rows.empty:
@@ -91,9 +91,8 @@ def select_dataset_split(
     return features, target
 
 
-def get_model_parameters(
-    pipeline: Pipeline,
-) -> dict[str, str]:
+def get_model_parameters(pipeline: Pipeline,) -> dict[str, str]:
+
     estimator = pipeline.named_steps["model"]
 
     return {
@@ -105,6 +104,8 @@ def get_model_parameters(
 def run_experiments() -> pd.DataFrame:
     config = load_config()
     git_commit = get_git_commit_sha()
+    target_column = config.train.target_column
+    random_state = config.project.random_state
 
     mlflow.set_tracking_uri(config.tracking.uri)
     mlflow.set_experiment(config.tracking.experiment_name)
@@ -117,25 +118,22 @@ def run_experiments() -> pd.DataFrame:
             version=preprocessing_version,
         )
 
-        feature_columns = get_feature_columns(
-            dataset=dataset,
-            target_column=config.train.target_column,
-        )
+        feature_columns = get_feature_columns(dataset, target_column)
 
         x_train, y_train = select_dataset_split(
             dataset=dataset,
             split_name="train",
             feature_columns=feature_columns,
-            target_column=config.train.target_column,
+            target_column=target_column,
         )
         x_validation, y_validation = select_dataset_split(
             dataset=dataset,
             split_name="validation",
             feature_columns=feature_columns,
-            target_column=config.train.target_column,
+            target_column=target_column,
         )
 
-        models = build_model_candidates(random_state=config.project.random_state)
+        models = build_model_candidates(random_state)
 
         for model_name, model in models.items():
             run_name = f"{model_name}-{preprocessing_version}"
@@ -144,15 +142,15 @@ def run_experiments() -> pd.DataFrame:
                 model.fit(x_train, y_train)
                 predictions = model.predict(x_validation)
 
-                metrics = calculate_regression_metrics(
-                    y_true=y_validation,
-                    y_predicted=predictions,
-                )
+                metrics = calculate_regression_metrics(y_validation, predictions)
+                validation_metrics = {
+                    f"validation_{name}": value for name, value in metrics.items()
+                }
 
                 parameters = {
                     "model_name": model_name,
                     "preprocessing_version": preprocessing_version,
-                    "random_state": config.project.random_state,
+                    "random_state": random_state,
                     "feature_count": len(feature_columns),
                     "feature_names": ",".join(feature_columns),
                     "train_rows": len(x_train),
@@ -161,13 +159,7 @@ def run_experiments() -> pd.DataFrame:
                 }
 
                 mlflow.log_params(parameters)
-                mlflow.log_metrics(
-                    {
-                        "validation_mae": metrics["mae"],
-                        "validation_rmse": metrics["rmse"],
-                        "validation_r2": metrics["r2"],
-                    }
-                )
+                mlflow.log_metrics(validation_metrics)
                 mlflow.set_tags(
                     {
                         "git_commit": git_commit,
@@ -199,11 +191,9 @@ def run_experiments() -> pd.DataFrame:
                     {
                         "run_id": active_run.info.run_id,
                         "model_name": model_name,
-                        "preprocessing_version": (preprocessing_version),
+                        "preprocessing_version": preprocessing_version,
                         "feature_count": len(feature_columns),
-                        "validation_mae": metrics["mae"],
-                        "validation_rmse": metrics["rmse"],
-                        "validation_r2": metrics["r2"],
+                        **validation_metrics,
                         "git_commit": git_commit,
                         "model_uri": model_info.model_uri,
                     }

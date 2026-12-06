@@ -27,8 +27,8 @@ FINAL_PREPROCESSING_VERSION = "v1"
 def create_final_datasets(
     dataset: pd.DataFrame,
     feature_columns: list[str],
-    target_column: str,
-) -> tuple[pd.DataFrame, pd.Series, pd.DataFrame, pd.Series]:
+    target_column: str,) -> tuple[pd.DataFrame, pd.Series, pd.DataFrame, pd.Series]:
+
     training_rows = dataset["split"].isin(["train", "validation"])
     test_rows = dataset["split"] == "test"
 
@@ -50,21 +50,21 @@ def create_final_datasets(
 def train_final_model() -> dict[str, object]:
     config = load_config()
     git_commit = get_git_commit_sha()
+    target_column = config.train.target_column
+    model_path = config.inference.model_path
+    metadata_path = config.inference.metadata_path
 
     dataset, manifest, manifest_path = load_dataset_version(
         processed_data_dir=config.train.processed_data_dir,
         version=FINAL_PREPROCESSING_VERSION,
     )
 
-    feature_columns = get_feature_columns(
-        dataset=dataset,
-        target_column=config.train.target_column,
-    )
+    feature_columns = get_feature_columns(dataset, target_column)
 
     x_training, y_training, x_test, y_test = create_final_datasets(
         dataset=dataset,
         feature_columns=feature_columns,
-        target_column=config.train.target_column,
+        target_column=target_column,
     )
 
     model = build_model_candidates(random_state=config.project.random_state)[
@@ -80,27 +80,17 @@ def train_final_model() -> dict[str, object]:
         model.fit(x_training, y_training)
         test_predictions = model.predict(x_test)
 
-        test_metrics = calculate_regression_metrics(
-            y_true=y_test,
-            y_predicted=test_predictions,
-        )
+        test_metrics = calculate_regression_metrics(y_test, test_predictions)
 
-        config.inference.model_path.parent.mkdir(
-            parents=True,
-            exist_ok=True,
-        )
-        config.inference.metadata_path.parent.mkdir(
-            parents=True,
-            exist_ok=True,
-        )
-
-        joblib.dump(model, config.inference.model_path)
-        model_sha256 = calculate_sha256(config.inference.model_path)
+        model_path.parent.mkdir(parents=True, exist_ok=True)
+        metadata_path.parent.mkdir(parents=True, exist_ok=True)
+        joblib.dump(model, model_path)
+        model_sha256 = calculate_sha256(model_path)
 
         mlflow.log_params(
             {
                 "model_name": FINAL_MODEL_NAME,
-                "preprocessing_version": (FINAL_PREPROCESSING_VERSION),
+                "preprocessing_version": FINAL_PREPROCESSING_VERSION,
                 "random_state": config.project.random_state,
                 "feature_count": len(feature_columns),
                 "feature_names": ",".join(feature_columns),
@@ -110,11 +100,7 @@ def train_final_model() -> dict[str, object]:
             }
         )
         mlflow.log_metrics(
-            {
-                "test_mae": test_metrics["mae"],
-                "test_rmse": test_metrics["rmse"],
-                "test_r2": test_metrics["r2"],
-            }
+            {f"test_{name}": value for name, value in test_metrics.items()}
         )
         mlflow.set_tags(
             {
@@ -141,9 +127,9 @@ def train_final_model() -> dict[str, object]:
 
         metadata: dict[str, object] = {
             "model_name": FINAL_MODEL_NAME,
-            "preprocessing_version": (FINAL_PREPROCESSING_VERSION),
+            "preprocessing_version": FINAL_PREPROCESSING_VERSION,
             "feature_columns": feature_columns,
-            "target_column": config.train.target_column,
+            "target_column": target_column,
             "training_rows": len(x_training),
             "test_rows": len(x_test),
             "random_state": config.project.random_state,
@@ -156,41 +142,16 @@ def train_final_model() -> dict[str, object]:
             "mlflow_model_uri": model_info.model_uri,
         }
 
-        metadata_text = (
-            json.dumps(
-                metadata,
-                ensure_ascii=False,
-                indent=2,
-            )
-            + "\n"
-        )
+        metadata_text = json.dumps(metadata, ensure_ascii=False, indent=2) + "\n"
+        metadata_path.write_text(metadata_text, encoding="utf-8")
 
-        config.inference.metadata_path.write_text(
-            metadata_text,
-            encoding="utf-8",
-        )
+        report_path = Path("reports/final_test_metrics.json")
+        report_path.parent.mkdir(exist_ok=True)
+        report_path.write_text(metadata_text, encoding="utf-8")
 
-        reports_directory = Path("reports")
-        reports_directory.mkdir(exist_ok=True)
-
-        report_path = reports_directory / "final_test_metrics.json"
-        report_path.write_text(
-            metadata_text,
-            encoding="utf-8",
-        )
-
-        mlflow.log_artifact(
-            str(manifest_path),
-            artifact_path="data",
-        )
-        mlflow.log_artifact(
-            str(config.inference.model_path),
-            artifact_path="exported_model",
-        )
-        mlflow.log_artifact(
-            str(config.inference.metadata_path),
-            artifact_path="exported_model",
-        )
+        mlflow.log_artifact(str(manifest_path), artifact_path="data")
+        for path in (model_path, metadata_path):
+            mlflow.log_artifact(str(path), artifact_path="exported_model")
 
     print("\nФинальная модель обучена")
     print(f"Модель: {FINAL_MODEL_NAME}")
@@ -198,8 +159,8 @@ def train_final_model() -> dict[str, object]:
     print(f"Test MAE: {test_metrics['mae']:.4f}")
     print(f"Test RMSE: {test_metrics['rmse']:.4f}")
     print(f"Test R²: {test_metrics['r2']:.4f}")
-    print(f"Модель сохранена: {config.inference.model_path}")
-    print(f"Метаданные сохранены: {config.inference.metadata_path}")
+    print(f"Модель сохранена: {model_path}")
+    print(f"Метаданные сохранены: {metadata_path}")
 
     return metadata
 
